@@ -58,16 +58,25 @@ public class KeycloakResourceServerConfiguration {
                     configured.addAll(algorithms);
                 })
                 .build();
+        decoder.setJwtValidator(jwtValidator(issuerUri, audience, clockSkew));
+        return decoder;
+    }
+
+    static OAuth2TokenValidator<Jwt> jwtValidator(String issuerUri, String audience, Duration clockSkew) {
         OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience().contains(audience)
                 ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Invalid token audience", null));
         OAuth2TokenValidator<Jwt> subjectValidator = jwt -> jwt.getSubject() != null && !jwt.getSubject().isBlank()
                 ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Missing token subject", null));
+        OAuth2TokenValidator<Jwt> requiredTimesValidator = jwt -> jwt.getExpiresAt() != null && jwt.getNotBefore() != null
+                ? OAuth2TokenValidatorResult.success()
+                : OAuth2TokenValidatorResult.failure(new OAuth2Error(
+                        "invalid_token", "Required exp and nbf claims are missing", null));
         JwtTimestampValidator timestampValidator = new JwtTimestampValidator(clockSkew);
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                new JwtIssuerValidator(issuerUri), timestampValidator, audienceValidator, subjectValidator));
-        return decoder;
+        return new DelegatingOAuth2TokenValidator<>(
+                new JwtIssuerValidator(issuerUri), timestampValidator, requiredTimesValidator,
+                audienceValidator, subjectValidator);
     }
 
     private static void requireHttpsUri(String value, String description) {

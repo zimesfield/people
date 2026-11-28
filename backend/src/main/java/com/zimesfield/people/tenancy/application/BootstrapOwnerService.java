@@ -4,6 +4,7 @@ import com.zimesfield.people.identity.api.AuthenticatedIdentity;
 import com.zimesfield.people.shared.identifier.UlidGenerator;
 import com.zimesfield.people.tenancy.domain.bootstrap.BootstrapApproval;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.reactive.TransactionalOperator;
@@ -20,6 +21,7 @@ import java.util.Base64;
 /** No public adapter exists. The service is absent unless bootstrap operations are explicitly activated. */
 @Service
 @ConditionalOnProperty(prefix = "zimesfield.bootstrap", name = "operational-enabled", havingValue = "true")
+@Profile("!prod")
 public class BootstrapOwnerService {
 
     private static final Duration INVITATION_LIFETIME = Duration.ofMinutes(20);

@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.http.MediaType;
 
 @SpringBootTest(classes = ZimesfieldPeopleApplication.class, webEnvironment = SpringBootTest.WebEnvironment.MOCK, properties = {
         "spring.liquibase.enabled=false",
@@ -39,6 +40,21 @@ class TenantSessionApiTests {
                 .expectBody()
                 .jsonPath("$.paths['/api/v1/me/tenants']").exists()
                 .jsonPath("$.paths['/api/v1/session/tenant']").exists();
+    }
+
+    @Test
+    void invalidTenantSelectionUsesTheStableValidationProblemContract() {
+        client().mutateWith(SecurityMockServerConfigurers.mockJwt())
+                .post().uri("/api/v1/session/tenant")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"tenantId\":\"not-a-ulid\"}")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectHeader().contentType("application/problem+json")
+                .expectBody()
+                .jsonPath("$.status").isEqualTo(400)
+                .jsonPath("$.errors[0].field").isEqualTo("tenantId")
+                .jsonPath("$.errors[0].code").isNotEmpty();
     }
 
     private WebTestClient client() {

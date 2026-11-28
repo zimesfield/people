@@ -152,9 +152,9 @@
                 <version>5.0.4</version>
                 <configuration>
                     <changeLogFile>src/main/resources/db/changelog/db.changelog-master.yaml</changeLogFile>
-                    <url>${env.PEOPLE_JDBC_URL}</url>
-                    <username>${env.PEOPLE_DB_USERNAME}</username>
-                    <password>${env.PEOPLE_DB_PASSWORD}</password>
+                    <url>${env.PEOPLE_MIGRATION_JDBC_URL}</url>
+                    <username>${env.PEOPLE_MIGRATION_DB_USERNAME}</username>
+                    <password>${env.PEOPLE_MIGRATION_DB_PASSWORD}</password>
                     <driver>org.postgresql.Driver</driver>
                 </configuration>
                 <dependencies>
@@ -169,9 +169,6 @@
                 <groupId>org.owasp</groupId>
                 <artifactId>dependency-check-maven</artifactId>
                 <version>13.0.0</version>
-                <configuration>
-                    <nvdApiKey>${env.NVD_API_KEY}</nvdApiKey>
-                </configuration>
                 <executions>
                     <execution>
                         <id>dependency-vulnerability-policy</id>

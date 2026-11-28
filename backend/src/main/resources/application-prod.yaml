@@ -1,0 +1,17 @@
+spring:
+  r2dbc:
+    url: ${PEOPLE_R2DBC_URL}
+    username: ${PEOPLE_DB_USERNAME}
+    password: ${PEOPLE_DB_PASSWORD}
+  liquibase:
+    enabled: false
+
+zimesfield:
+  security:
+    enabled: true
+    issuer-uri: ${KEYCLOAK_ISSUER_URI}
+    jwks-uri: ${KEYCLOAK_JWKS_URI}
+    audience: ${KEYCLOAK_AUDIENCE}
+    allowed-algorithms: ${KEYCLOAK_ALLOWED_ALGORITHMS:RS256}
+  bootstrap:
+    operational-enabled: false

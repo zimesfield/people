@@ -50,7 +50,7 @@ public class MembershipRoleService {
                 lockActiveTenant(tenantId)
                         .then(permissionResolver.requirePermission(actor, tenantId, ROLE_ADMINISTRATION))
                         .then(validateSecondApproval(actor, approver, tenantId, role))
-                        .then(requireActiveMembership(membershipId, tenantId))
+                        .then(requireDifferentActiveMembership(actor, membershipId, tenantId))
                         .then(identityId(actor))
                         .flatMap(actorIdentityId -> databaseClient.sql("""
                                         INSERT INTO membership_role (membership_id, tenant_id, role, created_by)
@@ -130,6 +130,28 @@ public class MembershipRoleService {
                         """)
                 .bind("membershipId", membershipId)
                 .bind("tenantId", tenantId)
+                .fetch().first()
+                .switchIfEmpty(Mono.error(new ForbiddenMembershipException()))
+                .then();
+    }
+
+    private Mono<Void> requireDifferentActiveMembership(
+            AuthenticatedIdentity actor,
+            String membershipId,
+            String tenantId) {
+        return databaseClient.sql("""
+                        SELECT 1
+                        FROM tenant_membership tm
+                        JOIN user_identity target_identity ON target_identity.identity_id = tm.identity_id
+                        WHERE tm.membership_id = :membershipId
+                          AND tm.tenant_id = :tenantId
+                          AND tm.status = 'ACTIVE'
+                          AND (target_identity.issuer, target_identity.subject) <> (:actorIssuer, :actorSubject)
+                        """)
+                .bind("membershipId", membershipId)
+                .bind("tenantId", tenantId)
+                .bind("actorIssuer", actor.issuer())
+                .bind("actorSubject", actor.subject())
                 .fetch().first()
                 .switchIfEmpty(Mono.error(new ForbiddenMembershipException()))
                 .then();

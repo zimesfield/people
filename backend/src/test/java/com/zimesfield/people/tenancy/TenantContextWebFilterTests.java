@@ -79,6 +79,19 @@ class TenantContextWebFilterTests {
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
+    @Test
+    void tenantScopedRequestWithoutAuthenticatedIdentityIsUnauthorized() {
+        TenantMembershipService memberships = mock(TenantMembershipService.class);
+        TenantContextWebFilter filter = new TenantContextWebFilter(memberships);
+        var exchange = exchange(TENANT_ID);
+
+        filter.filter(exchange, next -> Mono.empty()).block();
+
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(exchange.getResponse().getHeaders().getContentType().toString())
+                .isEqualTo("application/problem+json");
+    }
+
     private MockServerWebExchange exchange(String tenantId) {
         return MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/tenants/employees")
                 .header(TenantContextWebFilter.TENANT_HEADER, tenantId)

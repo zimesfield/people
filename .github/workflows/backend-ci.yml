@@ -40,8 +40,8 @@ jobs:
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: |
-          if [ -n "${NVD_API_KEY:-}" ]; then
-            ./mvnw --batch-mode --no-transfer-progress -DnvdApiKeyEnvironmentVariable=NVD_API_KEY verify
-          else
-            ./mvnw --batch-mode --no-transfer-progress verify
+          if [ -z "${NVD_API_KEY:-}" ]; then
+            echo "::error::Configure the NVD_API_KEY Actions secret for Dependency-Check 13.0.0."
+            exit 1
           fi
+          ./mvnw --batch-mode --no-transfer-progress -DnvdApiKeyEnvironmentVariable=NVD_API_KEY verify

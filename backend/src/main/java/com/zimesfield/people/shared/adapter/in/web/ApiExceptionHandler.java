@@ -18,8 +18,18 @@ public class ApiExceptionHandler {
     public ResponseEntity<ProblemDetail> status(ResponseStatusException exception) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(exception.getStatusCode(), exception.getReason());
         problem.setType(URI.create("about:blank"));
-        problem.setTitle(exception.getStatusCode().toString());
+        HttpStatus status = HttpStatus.resolve(exception.getStatusCode().value());
+        problem.setTitle(status == null ? "Request failed" : status.getReasonPhrase());
         return ResponseEntity.status(exception.getStatusCode()).body(problem);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ProblemDetail> unexpected(Exception exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
+        problem.setType(URI.create("about:blank"));
+        problem.setTitle(HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase());
+        return ResponseEntity.internalServerError().body(problem);
     }
 
     @ExceptionHandler(org.springframework.web.bind.support.WebExchangeBindException.class)

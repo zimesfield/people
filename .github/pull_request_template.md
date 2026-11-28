@@ -22,6 +22,7 @@ Does this change module boundaries or public contracts?
 - [ ] Integration tests passed
 - [ ] Tenant isolation tested
 - [ ] Migration reviewed
+- [ ] Database owner approval obtained when a migration or checksum manifest changes
 - [ ] API documentation updated
 
 ## Risk assessment
