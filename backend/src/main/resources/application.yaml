@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: zimesfield-people
+  r2dbc:
+    url: ${PEOPLE_R2DBC_URL:r2dbc:postgresql://localhost:5432/zimesfield_people}
+    username: ${PEOPLE_DB_USERNAME:people}
+    password: ${PEOPLE_DB_PASSWORD:}
+  liquibase:
+    enabled: ${PEOPLE_LIQUIBASE_ENABLED:false}
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    url: ${PEOPLE_JDBC_URL:jdbc:postgresql://localhost:5432/zimesfield_people}
+    user: ${PEOPLE_DB_USERNAME:people}
+    password: ${PEOPLE_DB_PASSWORD:}
+
+zimesfield:
+  security:
+    enabled: ${KEYCLOAK_ENABLED:false}
+    issuer-uri: ${KEYCLOAK_ISSUER_URI:}
+    jwks-uri: ${KEYCLOAK_JWKS_URI:}
+    audience: ${KEYCLOAK_AUDIENCE:}
+    allowed-algorithms: ${KEYCLOAK_ALLOWED_ALGORITHMS:RS256}
+    clock-skew: ${KEYCLOAK_CLOCK_SKEW:PT30S}
+  bootstrap:
+    operational-enabled: ${PEOPLE_BOOTSTRAP_ENABLED:false}
+  tenancy:
+    second-owner-approval-required: ${PEOPLE_SECOND_OWNER_APPROVAL_REQUIRED:true}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

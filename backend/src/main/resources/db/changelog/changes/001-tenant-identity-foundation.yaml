@@ -1,0 +1,300 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-people-foundation
+      author: zimesfield
+      changes:
+        - createTable:
+            tableName: user_identity
+            columns:
+              - column:
+                  name: identity_id
+                  type: varchar(26)
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_user_identity
+                    nullable: false
+              - column:
+                  name: issuer
+                  type: varchar(512)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: subject
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: email
+                  type: varchar(320)
+              - column:
+                  name: display_name
+                  type: varchar(255)
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: varchar(26)
+              - column:
+                  name: updated_by
+                  type: varchar(26)
+        - addUniqueConstraint:
+            tableName: user_identity
+            columnNames: issuer, subject
+            constraintName: uq_user_identity_issuer_subject
+        - sql:
+            sql: >-
+              ALTER TABLE user_identity ADD CONSTRAINT ck_user_identity_ulid
+              CHECK (identity_id ~ '^[0-7][0-9A-HJKMNP-TV-Z]{25}$')
+
+        - createTable:
+            tableName: tenant
+            columns:
+              - column:
+                  name: tenant_id
+                  type: varchar(26)
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_tenant
+                    nullable: false
+              - column:
+                  name: name
+                  type: varchar(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: varchar(24)
+                  defaultValue: ACTIVE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: varchar(26)
+              - column:
+                  name: updated_by
+                  type: varchar(26)
+        - sql:
+            sql: >-
+              ALTER TABLE tenant ADD CONSTRAINT ck_tenant_ulid
+              CHECK (tenant_id ~ '^[0-7][0-9A-HJKMNP-TV-Z]{25}$')
+
+        - createTable:
+            tableName: organisation
+            columns:
+              - column:
+                  name: organisation_id
+                  type: varchar(26)
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_organisation
+                    nullable: false
+              - column:
+                  name: tenant_id
+                  type: varchar(26)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: business_key
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: legal_name
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: display_name
+                  type: varchar(255)
+              - column:
+                  name: status
+                  type: varchar(24)
+                  defaultValue: ACTIVE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: varchar(26)
+              - column:
+                  name: updated_by
+                  type: varchar(26)
+        - addUniqueConstraint:
+            tableName: organisation
+            columnNames: organisation_id, tenant_id
+            constraintName: uq_organisation_id_tenant
+        - addUniqueConstraint:
+            tableName: organisation
+            columnNames: tenant_id, business_key
+            constraintName: uq_organisation_tenant_business_key
+        - addForeignKeyConstraint:
+            baseTableName: organisation
+            baseColumnNames: tenant_id
+            referencedTableName: tenant
+            referencedColumnNames: tenant_id
+            constraintName: fk_organisation_tenant
+            onDelete: RESTRICT
+        - sql:
+            sql: >-
+              ALTER TABLE organisation ADD CONSTRAINT ck_organisation_ulid
+              CHECK (organisation_id ~ '^[0-7][0-9A-HJKMNP-TV-Z]{25}$')
+
+        - createTable:
+            tableName: tenant_membership
+            columns:
+              - column:
+                  name: membership_id
+                  type: varchar(26)
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_tenant_membership
+                    nullable: false
+              - column:
+                  name: tenant_id
+                  type: varchar(26)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: identity_id
+                  type: varchar(26)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: varchar(24)
+                  defaultValue: ACTIVE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: varchar(26)
+              - column:
+                  name: updated_by
+                  type: varchar(26)
+        - addUniqueConstraint:
+            tableName: tenant_membership
+            columnNames: tenant_id, identity_id
+            constraintName: uq_membership_tenant_identity
+        - addUniqueConstraint:
+            tableName: tenant_membership
+            columnNames: membership_id, tenant_id
+            constraintName: uq_membership_id_tenant
+        - addForeignKeyConstraint:
+            baseTableName: tenant_membership
+            baseColumnNames: tenant_id
+            referencedTableName: tenant
+            referencedColumnNames: tenant_id
+            constraintName: fk_membership_tenant
+            onDelete: RESTRICT
+        - addForeignKeyConstraint:
+            baseTableName: tenant_membership
+            baseColumnNames: identity_id
+            referencedTableName: user_identity
+            referencedColumnNames: identity_id
+            constraintName: fk_membership_identity
+            onDelete: RESTRICT
+        - createIndex:
+            tableName: tenant_membership
+            indexName: ix_membership_identity_status
+            columns:
+              - column:
+                  name: identity_id
+              - column:
+                  name: status
+        - sql:
+            sql: >-
+              ALTER TABLE tenant_membership ADD CONSTRAINT ck_membership_ulid
+              CHECK (membership_id ~ '^[0-7][0-9A-HJKMNP-TV-Z]{25}$')
+
+        - createTable:
+            tableName: membership_role
+            columns:
+              - column:
+                  name: membership_id
+                  type: varchar(26)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tenant_id
+                  type: varchar(26)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: role
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: varchar(26)
+        - addPrimaryKey:
+            tableName: membership_role
+            columnNames: membership_id, role
+            constraintName: pk_membership_role
+        - addForeignKeyConstraint:
+            baseTableName: membership_role
+            baseColumnNames: membership_id, tenant_id
+            referencedTableName: tenant_membership
+            referencedColumnNames: membership_id, tenant_id
+            constraintName: fk_membership_role_membership_tenant
+            onDelete: CASCADE
+        - sql:
+            sql: >-
+              ALTER TABLE membership_role ADD CONSTRAINT ck_membership_role_name
+              CHECK (role IN ('TENANT_OWNER', 'TENANT_ADMIN', 'HR_MANAGER', 'PAYROLL_MANAGER', 'EMPLOYEE'))
+        - sql:
+            sql: >-
+              ALTER TABLE membership_role ADD CONSTRAINT ck_membership_role_tenant_ulid
+              CHECK (tenant_id ~ '^[0-7][0-9A-HJKMNP-TV-Z]{25}$')
+
