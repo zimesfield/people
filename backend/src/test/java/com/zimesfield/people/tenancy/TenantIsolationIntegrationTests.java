@@ -15,6 +15,8 @@ import com.zimesfield.people.tenancy.application.BootstrapInvitation;
 import com.zimesfield.people.tenancy.domain.bootstrap.BootstrapApproval;
 import com.zimesfield.people.tenancy.domain.authorization.TenantRole;
 import com.zimesfield.people.organisation.application.OrganisationQueryService;
+import com.zimesfield.people.people.application.PersonService;
+import com.zimesfield.people.employment.application.EmploymentService;
 import com.zimesfield.people.tenancy.api.ValidatedTenantContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.r2dbc.core.DatabaseClient;
+import io.r2dbc.spi.ConnectionFactories;
+import io.r2dbc.spi.ConnectionFactoryOptions;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.reactive.TransactionalOperator;
@@ -45,7 +49,7 @@ import reactor.core.publisher.Flux;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Testcontainers(disabledWithoutDocker = true)
+@Testcontainers
 @SpringBootTest
 @Import({TenantIsolationIntegrationTests.ProbeConfiguration.class,
         TenantIsolationIntegrationTests.RoleAuthorizationTestConfiguration.class})
@@ -97,6 +101,12 @@ class TenantIsolationIntegrationTests {
     OrganisationQueryService organisationQueryService;
 
     @Autowired
+    PersonService personService;
+
+    @Autowired
+    EmploymentService employmentService;
+
+    @Autowired
     TenantPermissionResolver permissionResolver;
 
     @Autowired
@@ -110,6 +120,10 @@ class TenantIsolationIntegrationTests {
 
     @BeforeEach
     void seedMemberships() {
+        databaseClient.sql("DELETE FROM employment_audit").fetch().rowsUpdated().block();
+        databaseClient.sql("DELETE FROM person_audit").fetch().rowsUpdated().block();
+        databaseClient.sql("DELETE FROM employment").fetch().rowsUpdated().block();
+        databaseClient.sql("DELETE FROM person").fetch().rowsUpdated().block();
         databaseClient.sql("DELETE FROM tenant_bootstrap_audit").fetch().rowsUpdated().block();
         databaseClient.sql("DELETE FROM tenant_owner_invitation").fetch().rowsUpdated().block();
         databaseClient.sql("DELETE FROM membership_permission_audit").fetch().rowsUpdated().block();
@@ -118,6 +132,22 @@ class TenantIsolationIntegrationTests {
         databaseClient.sql("DELETE FROM membership_permission_grant").fetch().rowsUpdated().block();
         databaseClient.sql("DELETE FROM role_permission").fetch().rowsUpdated().block();
         databaseClient.sql("DELETE FROM permission_catalog").fetch().rowsUpdated().block();
+        databaseClient.sql("""
+                        INSERT INTO permission_catalog (permission_code, description, risk_class, scope_kind, role_assignable)
+                        VALUES ('employee.read.basic', 'Basic employee data', 'STANDARD', 'TENANT', true),
+                               ('employment.manage', 'Manage employments', 'STANDARD', 'TENANT', true),
+                               ('person.create', 'Create people', 'STANDARD', 'TENANT', true)
+                        """).fetch().rowsUpdated().block();
+        databaseClient.sql("""
+                        INSERT INTO role_permission (role, permission_code)
+                        VALUES ('TENANT_OWNER', 'employee.read.basic'),
+                               ('TENANT_ADMIN', 'employee.read.basic'),
+                               ('HR_MANAGER', 'employee.read.basic'),
+                               ('TENANT_OWNER', 'employment.manage'),
+                               ('TENANT_ADMIN', 'employment.manage'),
+                               ('HR_MANAGER', 'employment.manage'),
+                               ('HR_MANAGER', 'person.create')
+                        """).fetch().rowsUpdated().block();
         databaseClient.sql("DELETE FROM membership_role").fetch().rowsUpdated().block();
         databaseClient.sql("DELETE FROM tenant_membership").fetch().rowsUpdated().block();
         databaseClient.sql("DELETE FROM organisation").fetch().rowsUpdated().block();
@@ -156,7 +186,9 @@ class TenantIsolationIntegrationTests {
         assertThat(memberships).hasSize(2);
         assertThat(memberships).extracting("tenantId").containsExactly(TENANT_A, TENANT_B);
         assertThat(memberships.getFirst().roles()).containsExactly("HR_MANAGER");
-        assertThat(memberships).allSatisfy(membership -> assertThat(membership.permissions()).isEmpty());
+        assertThat(memberships.getFirst().permissions())
+                .containsExactly("employee.read.basic", "employment.manage", "person.create");
+        assertThat(memberships.getLast().permissions()).isEmpty();
 
         assertThat(membershipService.activeTenants(
                         new AuthenticatedIdentity("https://other-issuer.example", SUBJECT))
@@ -195,11 +227,14 @@ class TenantIsolationIntegrationTests {
 
         StepVerifier.create(permissionResolver.currentPermissions(
                         new AuthenticatedIdentity(ISSUER, SUBJECT), TENANT_A))
+                .expectNext("employee.read.basic", "employment.manage", "person.create")
                 .verifyComplete();
+        assertThat(permissionResolver.currentPermissions(new AuthenticatedIdentity(ISSUER, SUBJECT), TENANT_A)
+                .collectList().block()).doesNotContain("EMPLOYEE_RECORD_READ_SENSITIVE");
     }
 
     @Test
-    void unapprovedPermissionTablesStartEmptyAndNonAssignablePermissionsCannotBeMappedToRoles() {
+    void approvedPeoplePermissionsAreSeededAndNonAssignablePermissionsCannotBeMappedToRoles() {
         var initialCounts = databaseClient.sql("""
                         SELECT (SELECT count(*) FROM permission_catalog) AS catalog_count,
                                (SELECT count(*) FROM role_permission) AS role_count,
@@ -210,7 +245,7 @@ class TenantIsolationIntegrationTests {
                         row.get("role_count", Long.class),
                         row.get("grant_count", Long.class)})
                 .one().block();
-        assertThat(initialCounts).containsExactly(0L, 0L, 0L);
+        assertThat(initialCounts).containsExactly(3L, 7L, 0L);
 
         databaseClient.sql("""
                         INSERT INTO permission_catalog (permission_code, description, risk_class, scope_kind)
@@ -264,7 +299,7 @@ class TenantIsolationIntegrationTests {
 
         StepVerifier.create(permissionResolver.currentPermissions(
                         new AuthenticatedIdentity(ISSUER, SUBJECT), TENANT_A))
-                .expectNext("TENANT_DATA_READ")
+                .expectNext("TENANT_DATA_READ", "employee.read.basic", "employment.manage", "person.create")
                 .verifyComplete();
     }
 
@@ -424,7 +459,7 @@ class TenantIsolationIntegrationTests {
         assertThat(tenantStatus(invitation.tenantId())).isEqualTo("ACTIVE");
         assertThat(tenantRoleAssignmentCount(invitation.tenantId(), TenantRole.TENANT_OWNER.name())).isEqualTo(1L);
         assertThat(permissionResolver.currentPermissions(intendedOwner, invitation.tenantId()).collectList().block())
-                .isEmpty();
+                .containsExactly("employee.read.basic", "employment.manage");
         assertThat(tenantBootstrapAuditCount(invitation.tenantId())).isEqualTo(4L);
 
         StepVerifier.create(bootstrap.redeem(invitation.oneTimeToken(), intendedOwner))
@@ -583,6 +618,206 @@ class TenantIsolationIntegrationTests {
     }
 
     @Test
+    void personAndEmploymentCreateUseTenantOwnedReferencesAndAppendActorOnlyAudit() {
+        var ids = new com.zimesfield.people.shared.identifier.UlidGenerator();
+        String organisationA = ids.next().value();
+        String organisationB = ids.next().value();
+        databaseClient.sql("INSERT INTO organisation (organisation_id, tenant_id, business_key, legal_name) VALUES (:id, :tenant, 'ORG-A', 'Org A')")
+                .bind("id", organisationA).bind("tenant", TENANT_A).fetch().rowsUpdated().block();
+        databaseClient.sql("INSERT INTO organisation (organisation_id, tenant_id, business_key, legal_name) VALUES (:id, :tenant, 'ORG-B', 'Org B')")
+                .bind("id", organisationB).bind("tenant", TENANT_B).fetch().rowsUpdated().block();
+
+        var contextA = new ValidatedTenantContext(new AuthenticatedIdentity(ISSUER, SUBJECT), TENANT_A,
+                java.util.Set.of("HR_MANAGER"), java.util.Set.of("person.create", "employee.read.basic", "employment.manage"));
+        var contextB = new ValidatedTenantContext(new AuthenticatedIdentity(ISSUER, SUBJECT), TENANT_B,
+                java.util.Set.of(), java.util.Set.of("person.create", "employee.read.basic", "employment.manage"));
+        var personA = personService.create(contextA, "  Zoë-Marie  ", " O’Neil ",
+                "  Work.Name@EXAMPLE.COM  ", "+2348012345678").block();
+        var personB = personService.create(contextB, "Tenant", "B", null, null).block();
+        assertThat(personA.firstName()).isEqualTo("Zoë-Marie");
+        assertThat(personA.lastName()).isEqualTo("O’Neil");
+        assertThat(personA.workEmail()).isEqualTo("Work.Name@example.com");
+        assertThat(personA.status().name()).isEqualTo("ACTIVE");
+        assertThat(personB.workEmail()).isNull();
+
+        var startDate = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Lagos"));
+        var employment = employmentService.create(contextA, personA.id().value(), organisationA, startDate).block();
+        assertThat(employment.status().name()).isEqualTo("ACTIVE");
+        assertThat(employment.startDate()).isEqualTo(startDate);
+        StepVerifier.create(employmentService.create(contextA, personA.id().value(), organisationA, startDate))
+                .expectErrorSatisfies(error -> assertThat(error)
+                        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                        .extracting("statusCode").isEqualTo(org.springframework.http.HttpStatus.CONFLICT))
+                .verify();
+        StepVerifier.create(employmentService.create(contextA, personA.id().value(), organisationB, startDate))
+                .expectErrorSatisfies(error -> assertThat(error)
+                        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                        .extracting("statusCode").isEqualTo(org.springframework.http.HttpStatus.NOT_FOUND))
+                .verify();
+
+        assertThat(personService.list(contextA).collectList().block()).extracting(person -> person.id().value())
+                .containsExactly(personA.id().value());
+        assertThat(employmentService.list(contextA).collectList().block()).extracting(row -> row.id().value())
+                .containsExactly(employment.id().value());
+        assertThat(databaseClient.sql("SELECT count(*) FROM person_audit WHERE person_id = :id AND actor_issuer = :issuer AND actor_subject = :subject")
+                .bind("id", personA.id().value()).bind("issuer", ISSUER).bind("subject", SUBJECT)
+                .map((row, metadata) -> row.get(0, Long.class)).one().block()).isEqualTo(1L);
+        assertThat(databaseClient.sql("SELECT count(*) FROM employment_audit WHERE employment_id = :id AND actor_issuer = :issuer AND actor_subject = :subject")
+                .bind("id", employment.id().value()).bind("issuer", ISSUER).bind("subject", SUBJECT)
+                .map((row, metadata) -> row.get(0, Long.class)).one().block()).isEqualTo(1L);
+        assertThat(databaseClient.sql("SELECT request_id FROM person_audit WHERE person_id = :id")
+                .bind("id", personA.id().value()).map((row, metadata) -> row.get(0, String.class)).one().block())
+                .isEqualTo(contextA.requestId());
+        assertThat(databaseClient.sql("SELECT request_id FROM employment_audit WHERE employment_id = :id")
+                .bind("id", employment.id().value()).map((row, metadata) -> row.get(0, String.class)).one().block())
+                .isEqualTo(contextA.requestId());
+    }
+
+    @Test
+    void personCreatePermissionIsExplicitAndNotGrantedByOwnerRole() {
+        var deniedContext = new ValidatedTenantContext(new AuthenticatedIdentity(ISSUER, SUBJECT), TENANT_A,
+                java.util.Set.of("TENANT_OWNER"), java.util.Set.of());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        personService.create(deniedContext, "A", "B", null, null))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        insertIdentityAndMembership("owner-permission-probe", "01ARZ3NDEKTSV4RRFFQ69G5FD3");
+        databaseClient.sql("INSERT INTO membership_role (membership_id, tenant_id, role) VALUES (:membership, :tenant, 'TENANT_OWNER')")
+                .bind("membership", "01ARZ3NDEKTSV4RRFFQ69G5FD3").bind("tenant", TENANT_A)
+                .fetch().rowsUpdated().block();
+        StepVerifier.create(permissionResolver.currentPermissions(
+                        new AuthenticatedIdentity(ISSUER, "owner-permission-probe"), TENANT_A))
+                .expectNext("employee.read.basic")
+                .expectNext("employment.manage")
+                .verifyComplete();
+    }
+
+    @Test
+    void personCreateEndpointDeniesTenantOwnerWithoutExplicitPermission() {
+        insertIdentityAndMembership("owner-api-probe", "01ARZ3NDEKTSV4RRFFQ69G5FD3");
+        databaseClient.sql("INSERT INTO membership_role (membership_id, tenant_id, role) VALUES (:membership, :tenant, 'TENANT_OWNER')")
+                .bind("membership", "01ARZ3NDEKTSV4RRFFQ69G5FD3").bind("tenant", TENANT_A)
+                .fetch().rowsUpdated().block();
+
+        authenticatedClient("owner-api-probe").post().uri("/api/v1/tenants/people")
+                .header("X-Tenant-ID", TENANT_A)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .bodyValue("{\"firstName\":\"Owner\",\"lastName\":\"Probe\"}")
+                .exchange().expectStatus().isForbidden();
+    }
+
+    @Test
+    void employmentDateValidationRejectsFutureStartAndReturnsNotFoundForMissingReferences() {
+        var context = new ValidatedTenantContext(new AuthenticatedIdentity(ISSUER, SUBJECT), TENANT_A,
+                java.util.Set.of("HR_MANAGER"), java.util.Set.of("employment.manage"));
+        var tomorrow = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Lagos")).plusDays(1);
+        StepVerifier.create(employmentService.create(context, "01ARZ3NDEKTSV4RRFFQ69G5FD4",
+                        "01ARZ3NDEKTSV4RRFFQ69G5FD5", tomorrow))
+                .expectError(org.springframework.web.server.ResponseStatusException.class)
+                .verify();
+        StepVerifier.create(employmentService.create(context, "01ARZ3NDEKTSV4RRFFQ69G5FD4",
+                        "01ARZ3NDEKTSV4RRFFQ69G5FD5", tomorrow.minusDays(2)))
+                .expectErrorSatisfies(error -> assertThat(error)
+                        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                        .extracting("statusCode").isEqualTo(org.springframework.http.HttpStatus.NOT_FOUND))
+                .verify();
+    }
+
+    @Test
+    void rawEmploymentWritesCannotReferenceAnotherTenantsPersonOrOrganisation() {
+        var ids = new com.zimesfield.people.shared.identifier.UlidGenerator();
+        String orgA = ids.next().value();
+        String orgB = ids.next().value();
+        databaseClient.sql("INSERT INTO organisation (organisation_id, tenant_id, business_key, legal_name) VALUES (:id, :tenant, 'FK-A', 'A')")
+                .bind("id", orgA).bind("tenant", TENANT_A).fetch().rowsUpdated().block();
+        databaseClient.sql("INSERT INTO organisation (organisation_id, tenant_id, business_key, legal_name) VALUES (:id, :tenant, 'FK-B', 'B')")
+                .bind("id", orgB).bind("tenant", TENANT_B).fetch().rowsUpdated().block();
+        var personA = personService.create(new ValidatedTenantContext(new AuthenticatedIdentity(ISSUER, SUBJECT),
+                TENANT_A, java.util.Set.of("HR_MANAGER"), java.util.Set.of("person.create")), "A", "A", null, null).block();
+        var personB = personService.create(new ValidatedTenantContext(new AuthenticatedIdentity(ISSUER, SUBJECT),
+                TENANT_B, java.util.Set.of(), java.util.Set.of("person.create")), "B", "B", null, null).block();
+
+        StepVerifier.create(insertRawEmployment(ids.next().value(), TENANT_A, personB.id().value(), orgA))
+                .expectError().verify();
+        StepVerifier.create(insertRawEmployment(ids.next().value(), TENANT_A, personA.id().value(), orgB))
+                .expectError().verify();
+    }
+
+    @Test
+    void concurrentActiveEmploymentInsertsAreSerializedByTheUniqueIndex() {
+        var ids = new com.zimesfield.people.shared.identifier.UlidGenerator();
+        String orgId = ids.next().value();
+        databaseClient.sql("INSERT INTO organisation (organisation_id, tenant_id, business_key, legal_name) VALUES (:id, :tenant, 'CONCURRENT', 'Concurrent')")
+                .bind("id", orgId).bind("tenant", TENANT_A).fetch().rowsUpdated().block();
+        var context = new ValidatedTenantContext(new AuthenticatedIdentity(ISSUER, SUBJECT), TENANT_A,
+                java.util.Set.of("HR_MANAGER"), java.util.Set.of("person.create"));
+        var person = personService.create(context, "Concurrent", "Probe", null, null).block();
+        var options = ConnectionFactoryOptions.builder()
+                .option(ConnectionFactoryOptions.DRIVER, "postgresql")
+                .option(ConnectionFactoryOptions.HOST, POSTGRES.getHost())
+                .option(ConnectionFactoryOptions.PORT, POSTGRES.getFirstMappedPort())
+                .option(ConnectionFactoryOptions.DATABASE, POSTGRES.getDatabaseName())
+                .option(ConnectionFactoryOptions.USER, POSTGRES.getUsername())
+                .option(ConnectionFactoryOptions.PASSWORD, POSTGRES.getPassword())
+                .build();
+        DatabaseClient independentConnections = DatabaseClient.create(ConnectionFactories.get(options));
+        var first = insertRawEmployment(independentConnections, ids.next().value(), TENANT_A,
+                person.id().value(), orgId).materialize();
+        var second = insertRawEmployment(independentConnections, ids.next().value(), TENANT_A,
+                person.id().value(), orgId).materialize();
+        var outcomes = Mono.zip(first, second).block();
+
+        assertThat(java.util.stream.Stream.of(outcomes.getT1(), outcomes.getT2())
+                .filter(reactor.core.publisher.Signal::isOnNext).count()).isEqualTo(1);
+        assertThat(java.util.stream.Stream.of(outcomes.getT1(), outcomes.getT2())
+                .filter(reactor.core.publisher.Signal::isOnError).count()).isEqualTo(1);
+        assertThat(databaseClient.sql("SELECT count(*) FROM employment WHERE tenant_id = :tenant AND person_id = :person AND status = 'ACTIVE'")
+                .bind("tenant", TENANT_A).bind("person", person.id().value())
+                .map((row, metadata) -> row.get(0, Long.class)).one().block()).isEqualTo(1L);
+    }
+
+    @Test
+    void auditInsertFailureRollsBackBusinessWrite() {
+        var ids = new com.zimesfield.people.shared.identifier.UlidGenerator();
+        String orgId = ids.next().value();
+        databaseClient.sql("INSERT INTO organisation (organisation_id, tenant_id, business_key, legal_name) VALUES (:id, :tenant, 'ROLLBACK', 'Rollback')")
+                .bind("id", orgId).bind("tenant", TENANT_A).fetch().rowsUpdated().block();
+        var context = new ValidatedTenantContext(new AuthenticatedIdentity(ISSUER, SUBJECT), TENANT_A,
+                java.util.Set.of("HR_MANAGER"), java.util.Set.of("person.create", "employment.manage"));
+        var person = personService.create(context, "Rollback", "Probe", null, null).block();
+        databaseClient.sql("CREATE FUNCTION reject_employment_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit rejected'; END $$")
+                .fetch().rowsUpdated().block();
+        databaseClient.sql("CREATE TRIGGER reject_employment_audit BEFORE INSERT ON employment_audit FOR EACH ROW EXECUTE FUNCTION reject_employment_audit()")
+                .fetch().rowsUpdated().block();
+        try {
+            StepVerifier.create(employmentService.create(context, person.id().value(), orgId,
+                            java.time.LocalDate.now(java.time.ZoneId.of("Africa/Lagos"))))
+                    .expectError().verify();
+            assertThat(databaseClient.sql("SELECT count(*) FROM employment WHERE person_id = :person")
+                    .bind("person", person.id().value()).map((row, metadata) -> row.get(0, Long.class)).one().block())
+                    .isZero();
+        } finally {
+            databaseClient.sql("DROP TRIGGER IF EXISTS reject_employment_audit ON employment_audit").fetch().rowsUpdated().block();
+            databaseClient.sql("DROP FUNCTION IF EXISTS reject_employment_audit()").fetch().rowsUpdated().block();
+        }
+    }
+
+    private Mono<Long> insertRawEmployment(String id, String tenant, String person, String organisation) {
+        return insertRawEmployment(databaseClient, id, tenant, person, organisation);
+    }
+
+    private Mono<Long> insertRawEmployment(DatabaseClient client, String id, String tenant, String person,
+                                           String organisation) {
+        return client.sql("""
+                        INSERT INTO employment (employment_id, tenant_id, person_id, organisation_id, start_date,
+                            status, created_by_issuer, created_by_subject)
+                        VALUES (:id, :tenant, :person, :organisation, CURRENT_DATE, 'ACTIVE', :issuer, :subject)
+                        """)
+                .bind("id", id).bind("tenant", tenant).bind("person", person).bind("organisation", organisation)
+                .bind("issuer", ISSUER).bind("subject", SUBJECT).fetch().rowsUpdated();
+    }
+
+    @Test
     void transactionLocalTenantStateIsClearedBeforePooledConnectionReuse() {
         assertThat(currentTenantInTransaction(TENANT_A).block()).isEqualTo(TENANT_A);
         assertThat(currentTenantOutsideTransaction().block()).isNullOrEmpty();
@@ -648,6 +883,13 @@ class TenantIsolationIntegrationTests {
         assertThat(probe.canCreateSchema()).isFalse();
         assertThat(probe.rlsEnabled()).isFalse();
         assertThat(probe.policiesPresent()).isFalse();
+
+        for (String auditTable : java.util.List.of("person_audit", "employment_audit")) {
+            assertThat(tablePrivilege(auditTable, "SELECT")).as(auditTable + " select").isTrue();
+            assertThat(tablePrivilege(auditTable, "INSERT")).as(auditTable + " insert").isTrue();
+            assertThat(tablePrivilege(auditTable, "UPDATE")).as(auditTable + " update").isFalse();
+            assertThat(tablePrivilege(auditTable, "DELETE")).as(auditTable + " delete").isFalse();
+        }
 
         Mono<Void> appendAudit = databaseClient.sql("""
                         INSERT INTO membership_role_audit
@@ -737,18 +979,56 @@ class TenantIsolationIntegrationTests {
 
     @Test
     void springSecurityPipelineValidatesTenantHeaderBeforeTenantScopedHandler() {
-        WebTestClient client = WebTestClient.bindToApplicationContext(applicationContext)
-                .apply(SecurityMockServerConfigurers.springSecurity())
-                .configureClient()
-                .build()
-                .mutateWith(SecurityMockServerConfigurers.mockJwt().jwt(jwt -> jwt
-                        .issuer(ISSUER)
-                        .subject(SUBJECT)));
+        WebTestClient client = authenticatedClient();
         client.get().uri("/api/v1/tenants/probe")
                 .header("X-Tenant-ID", TENANT_A)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class).isEqualTo(TENANT_A);
+    }
+
+    @Test
+    void personApiReturnsProblemDetailsForInvalidRequest() {
+        authenticatedClient().post().uri("/api/v1/tenants/people")
+                .header("X-Tenant-ID", TENANT_A)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .bodyValue("{\"firstName\":\" \",\"lastName\":\"Valid\"}")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectHeader().contentType("application/problem+json")
+                .expectBody()
+                .jsonPath("$.status").isEqualTo(400)
+                .jsonPath("$.title").exists();
+    }
+
+    @Test
+    void openApiDocumentsPeopleContractTenantHeaderAndBearerAuthentication() {
+        authenticatedClient().get().uri("/v3/api-docs")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.paths['/api/v1/tenants/people'].post.requestBody").exists()
+                .jsonPath("$.paths['/api/v1/tenants/people'].post.responses['201']").exists()
+                .jsonPath("$.paths['/api/v1/tenants/people'].post.parameters[0].name").isEqualTo("X-Tenant-ID")
+                .jsonPath("$.components.securitySchemes.bearerAuth").exists();
+    }
+
+    private WebTestClient authenticatedClient() {
+        return authenticatedClient(SUBJECT);
+    }
+
+    private WebTestClient authenticatedClient(String subject) {
+        return WebTestClient.bindToApplicationContext(applicationContext)
+                .apply(SecurityMockServerConfigurers.springSecurity())
+                .configureClient().build()
+                .mutateWith(SecurityMockServerConfigurers.mockJwt().jwt(jwt -> jwt
+                        .issuer(ISSUER).subject(subject)));
+    }
+
+    private boolean tablePrivilege(String table, String privilege) {
+        return Boolean.TRUE.equals(databaseClient.sql("SELECT has_table_privilege('people_app_runtime', '" + table
+                        + "', '" + privilege + "')")
+                .map((row, metadata) -> row.get(0, Boolean.class)).one().block());
     }
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -783,7 +1063,7 @@ class TenantIsolationIntegrationTests {
         StepVerifier.create(databaseClient.sql("SELECT count(*) FROM databasechangelog")
                         .map((row, metadata) -> row.get(0, Long.class))
                         .one())
-                .expectNext(17L)
+                .expectNext(18L)
                 .verifyComplete();
 
         String originalChecksum = databaseClient.sql("""

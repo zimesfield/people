@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   backend:
@@ -29,11 +30,26 @@ jobs:
           java-version: '21'
           cache: maven
 
+      - name: Test dependency security policy
+        working-directory: backend
+        run: python3 -m unittest discover -s ../.github/scripts -p 'test_dependency_check_policy.py'
+
       - name: Verify immutable Liquibase changesets
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.sha }}
         run: .github/scripts/verify-immutable-migrations.sh
+
+      - name: Validate dependency exception approvals
+        working-directory: backend
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SERVICE_OWNER_LOGINS: ${{ vars.SERVICE_OWNER_LOGINS }}
+          SECURITY_OWNER_LOGINS: ${{ vars.SECURITY_OWNER_LOGINS }}
+        run: >-
+          python3 ../.github/scripts/validate-dependency-check-policy.py
+          --suppressions config/dependency-check-suppressions.xml
+          --check-pull-request-approvals
 
       - name: Build and test
         working-directory: backend
@@ -44,4 +60,4 @@ jobs:
             echo "::error::Configure the NVD_API_KEY Actions secret for Dependency-Check 13.0.0."
             exit 1
           fi
-          ./mvnw --batch-mode --no-transfer-progress -DnvdApiKeyEnvironmentVariable=NVD_API_KEY verify
+          ./mvnw --batch-mode --no-transfer-progress verify

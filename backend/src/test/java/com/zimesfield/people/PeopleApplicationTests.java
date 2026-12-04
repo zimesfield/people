@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.r2dbc.username=probe",
         "spring.r2dbc.password=probe"
 })
-class ZimesfieldPeopleApplicationTests {
+class PeopleApplicationTests {
 
     @Autowired
     Environment environment;

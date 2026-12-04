@@ -7,3 +7,5 @@ databaseChangeLog:
       file: db/changelog/changes/003-role-administration.sql
   - include:
       file: db/changelog/changes/004-foundation-constraints.sql
+  - include:
+      file: db/changelog/changes/005-people-employment.sql

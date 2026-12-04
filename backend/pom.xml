@@ -170,7 +170,23 @@
                 <artifactId>dependency-check-maven</artifactId>
                 <version>13.0.0</version>
                 <configuration>
-                    <assemblyAnalyzerEnabled>false</assemblyAnalyzerEnabled>
+                    <nvdApiKeyEnvironmentVariable>NVD_API_KEY</nvdApiKeyEnvironmentVariable>
+                    <assemblyAnalyzerEnabled>true</assemblyAnalyzerEnabled>
+                    <failBuildOnCVSS>7.0</failBuildOnCVSS>
+                    <failOnError>true</failOnError>
+                    <knownExploitedEnabled>true</knownExploitedEnabled>
+                    <hostedSuppressionsEnabled>false</hostedSuppressionsEnabled>
+                    <failBuildOnUnusedSuppressionRule>true</failBuildOnUnusedSuppressionRule>
+                    <suppressionFiles>
+                        <suppressionFile>${project.basedir}/config/dependency-check-suppressions.xml</suppressionFile>
+                    </suppressionFiles>
+                    <formats>
+                        <format>HTML</format>
+                        <format>JSON</format>
+                        <format>SARIF</format>
+                        <format>XML</format>
+                    </formats>
+                    <outputDirectory>${project.build.directory}/dependency-check</outputDirectory>
                 </configuration>
                 <executions>
                     <execution>
@@ -179,17 +195,30 @@
                         <goals>
                             <goal>check</goal>
                         </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>enforce-dependency-exception-policy</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
                         <configuration>
-                            <failBuildOnCVSS>7.0</failBuildOnCVSS>
-                            <failOnError>true</failOnError>
-                            <knownExploitedEnabled>true</knownExploitedEnabled>
-                            <formats>
-                                <format>HTML</format>
-                                <format>JSON</format>
-                                <format>SARIF</format>
-                            </formats>
-                            <outputDirectory>${project.build.directory}/dependency-check</outputDirectory>
-                            <hostedSuppressionsEnabled>false</hostedSuppressionsEnabled>
+                            <target>
+                                <exec executable="python3" failonerror="true">
+                                    <arg value="${project.basedir}/../.github/scripts/validate-dependency-check-policy.py"/>
+                                    <arg value="--suppressions"/>
+                                    <arg value="${project.basedir}/config/dependency-check-suppressions.xml"/>
+                                    <arg value="--report"/>
+                                    <arg value="${project.build.directory}/dependency-check/dependency-check-report.xml"/>
+                                </exec>
+                            </target>
                         </configuration>
                     </execution>
                 </executions>

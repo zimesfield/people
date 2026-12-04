@@ -1,6 +1,6 @@
 package com.zimesfield.people.identity;
 
-import com.zimesfield.people.ZimesfieldPeopleApplication;
+import com.zimesfield.people.PeopleApplication;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -9,7 +9,7 @@ import org.springframework.security.test.web.reactive.server.SecurityMockServerC
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.http.MediaType;
 
-@SpringBootTest(classes = ZimesfieldPeopleApplication.class, webEnvironment = SpringBootTest.WebEnvironment.MOCK, properties = {
+@SpringBootTest(classes = PeopleApplication.class, webEnvironment = SpringBootTest.WebEnvironment.MOCK, properties = {
         "spring.liquibase.enabled=false",
         "management.health.r2dbc.enabled=false",
         "spring.r2dbc.url=r2dbc:postgresql://127.0.0.1:5432/zimesfield_people",

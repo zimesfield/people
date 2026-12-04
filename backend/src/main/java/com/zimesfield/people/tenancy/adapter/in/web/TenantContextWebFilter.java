@@ -2,11 +2,13 @@ package com.zimesfield.people.tenancy.adapter.in.web;
 
 import com.zimesfield.people.identity.api.AuthenticatedIdentity;
 import com.zimesfield.people.shared.identifier.Ulid;
+import com.zimesfield.people.shared.identifier.UlidGenerator;
 import com.zimesfield.people.tenancy.api.ValidatedTenantContext;
 import com.zimesfield.people.tenancy.application.ForbiddenMembershipException;
 import com.zimesfield.people.tenancy.application.TenantMembershipService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -24,13 +26,20 @@ import java.nio.charset.StandardCharsets;
 public class TenantContextWebFilter implements WebFilter {
 
     public static final String TENANT_HEADER = "X-Tenant-ID";
-    public static final String VALIDATED_CONTEXT_ATTRIBUTE = TenantContextWebFilter.class.getName() + ".validated";
+    public static final String VALIDATED_CONTEXT_ATTRIBUTE = ValidatedTenantContext.EXCHANGE_ATTRIBUTE;
     private static final String TENANT_API_PREFIX = "/api/v1/tenants/";
 
     private final TenantMembershipService memberships;
+    private final UlidGenerator ids;
+
+    @Autowired
+    public TenantContextWebFilter(TenantMembershipService memberships, UlidGenerator ids) {
+        this.memberships = memberships;
+        this.ids = ids;
+    }
 
     public TenantContextWebFilter(TenantMembershipService memberships) {
-        this.memberships = memberships;
+        this(memberships, new UlidGenerator());
     }
 
     @Override
@@ -69,7 +78,9 @@ public class TenantContextWebFilter implements WebFilter {
                                         identity,
                                         active.tenantId(),
                                         java.util.Set.copyOf(active.roles()),
-                                        java.util.Set.copyOf(active.permissions()));
+                                        java.util.Set.copyOf(active.permissions()),
+                                        ids.next().value());
+                                exchange.getResponse().getHeaders().set("X-Request-ID", validated.requestId());
                                 exchange.getAttributes().put(VALIDATED_CONTEXT_ATTRIBUTE, validated);
                                 return chain.filter(exchange)
                                         .contextWrite(context -> context.put(ValidatedTenantContext.class, validated))

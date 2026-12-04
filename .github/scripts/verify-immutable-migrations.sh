@@ -33,4 +33,17 @@ if [ -n "${BASE_SHA:-}" ] && git cat-file -e "$BASE_SHA:$MIGRATION" 2>/dev/null;
     fi
 fi
 
+# Every migration already present at the comparison base is immutable. New
+# forward-only changesets are allowed because they do not exist in BASE_SHA.
+MIGRATION_DIR='backend/src/main/resources/db/changelog/changes'
+if [ -n "${BASE_SHA:-}" ] && git cat-file -e "$BASE_SHA:$MIGRATION_DIR" 2>/dev/null; then
+    BASE_MIGRATIONS=$(git ls-tree -r --name-only "$BASE_SHA" -- "$MIGRATION_DIR")
+    for path in $BASE_MIGRATIONS; do
+        if ! git diff --quiet "$BASE_SHA" "${HEAD_SHA:-HEAD}" -- "$path"; then
+            echo "Previously tracked Liquibase migration changed relative to base $BASE_SHA: $path" >&2
+            exit 1
+        fi
+    done
+fi
+
 echo "Immutable migration verified: $MIGRATION ($ACTUAL_SHA256)"

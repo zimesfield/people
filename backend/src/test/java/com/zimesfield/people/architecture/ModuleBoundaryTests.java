@@ -1,6 +1,6 @@
 package com.zimesfield.people.architecture;
 
-import com.zimesfield.people.ZimesfieldPeopleApplication;
+import com.zimesfield.people.PeopleApplication;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
 import org.junit.jupiter.api.Test;
@@ -12,7 +12,7 @@ class ModuleBoundaryTests {
 
     @Test
     void modulesRespectDeclaredBoundaries() {
-        ApplicationModules.of(ZimesfieldPeopleApplication.class).verify();
+        ApplicationModules.of(PeopleApplication.class).verify();
     }
 
     @Test
