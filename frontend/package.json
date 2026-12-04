@@ -1,0 +1,48 @@
+{
+  "name": "zimesfield-people-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@11.29.0",
+  "engines": {
+    "node": "24.23.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "dev:preview": "node scripts/dev-preview.mjs",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "test:unit": "vitest run tests/unit",
+    "test:component": "vitest run tests/components",
+    "test:e2e:smoke": "playwright test",
+    "verify:production-isolation": "node scripts/verify-production-isolation.mjs"
+  },
+  "dependencies": {
+    "next": "16.5.0",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
+    "next-intl": "4.16.3",
+    "lucide-react": "1.87.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.12.0",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "typescript": "5.9.3",
+    "tailwindcss": "4.1.18",
+    "@tailwindcss/postcss": "4.1.18",
+    "eslint": "9.39.4",
+    "eslint-config-next": "16.5.0",
+    "prettier": "3.8.1",
+    "vitest": "4.1.12",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/dom": "10.4.1",
+    "msw": "2.12.7",
+    "@playwright/test": "1.58.2",
+    "jsdom": "27.4.0"
+  },
+  "type": "module"
+}

@@ -1,0 +1,28 @@
+{
+  "Shell": {
+    "dashboard": "Dashboard",
+    "people": "People",
+    "employment": "Employment",
+    "tenant": "Select tenant",
+    "account": "Account",
+    "menu": "Open navigation",
+    "theme": "Theme",
+    "skip": "Skip to content"
+  },
+  "States": {
+    "unavailable": "Integration unavailable",
+    "description": "Connect the workspace to access tenant records.",
+    "loading": "Loading",
+    "retry": "Retry",
+    "empty": "No records to display",
+    "error": "Something went wrong",
+    "notFound": "Page not found",
+    "back": "Go to dashboard"
+  },
+  "Routes": {
+    "login": "Sign in",
+    "expired": "Session expired",
+    "unauthorized": "Sign-in required",
+    "forbidden": "Access denied"
+  }
+}
