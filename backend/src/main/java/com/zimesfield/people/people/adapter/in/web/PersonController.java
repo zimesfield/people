@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,8 +41,8 @@ public class PersonController {
             parameters = @Parameter(name = "X-Tenant-ID", in = ParameterIn.HEADER, required = true,
                     schema = @Schema(type = "string", pattern = "^[0-7][0-9A-HJKMNP-TV-Z]{25}$")))
     @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Person created", content = @Content(schema = @Schema(implementation = PersonResponse.class))),
-            @ApiResponse(responseCode = "400", description = "Invalid request", content = @Content(schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
+            @ApiResponse(responseCode = "201", description = "Person created", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = PersonResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Invalid request", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
             @ApiResponse(responseCode = "401", description = "Authentication or tenant context is missing"),
             @ApiResponse(responseCode = "403", description = "Permission or tenant membership is missing")})
     public Mono<PersonResponse> create(@Valid @RequestBody CreatePersonRequest request, ServerWebExchange exchange) {

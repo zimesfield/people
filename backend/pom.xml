@@ -20,6 +20,9 @@
         <java.version>21</java.version>
         <spring-modulith.version>2.1.3</spring-modulith.version>
         <springdoc.version>3.2.1</springdoc.version>
+        <maven.compiler.release>21</maven.compiler.release>
+        <maven.compiler.source>21</maven.compiler.source>
+        <maven.compiler.target>21</maven.compiler.target>
     </properties>
 
     <dependencyManagement>
@@ -138,6 +141,22 @@
                                 </bannedDependencies>
                             </rules>
                             <fail>true</fail>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>require-nvd-api-key</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <requireEnvironmentVariable>
+                                    <variableName>NVD_API_KEY</variableName>
+                                    <regex>.*\S.*</regex>
+                                    <message>Set NVD_API_KEY in the environment for Dependency-Check 13.0.0.</message>
+                                </requireEnvironmentVariable>
+                            </rules>
                         </configuration>
                     </execution>
                 </executions>

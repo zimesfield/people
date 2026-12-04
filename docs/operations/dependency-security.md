@@ -1,6 +1,6 @@
 # Dependency security gate
 
-Every `verify` build runs OWASP Dependency-Check Maven 13.0.0. It reads the NVD API key only from the `NVD_API_KEY` environment variable. GitHub Actions maps the repository secret of that name into the build step and exits with an explicit error if the secret is missing. Do not pass the key as a Maven property or commit it.
+Every `verify` build runs OWASP Dependency-Check Maven 13.0.0. It reads the NVD API key only from the `NVD_API_KEY` environment variable. GitHub Actions maps the repository secret of that name into the build step and exits with an explicit error if the secret is missing. Maven also requires a nonblank environment value before running the scanner in `verify`. Do not pass the key as a Maven property or commit it.
 
 The scan fails on CVSS 7.0 or higher, scanner/data-source errors, unused suppression rules, and known-exploited findings. The report validator also blocks unscored findings and known-exploited findings at any score. The Dependency-Check report is written under `backend/target/dependency-check/` in HTML, JSON, SARIF, and XML formats.
 

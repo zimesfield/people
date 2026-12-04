@@ -35,6 +35,7 @@ import org.springframework.web.server.ServerWebExchange;
 import org.springframework.r2dbc.core.DatabaseClient;
 import io.r2dbc.spi.ConnectionFactories;
 import io.r2dbc.spi.ConnectionFactoryOptions;
+import io.r2dbc.spi.R2dbcException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.reactive.TransactionalOperator;
@@ -738,9 +739,55 @@ class TenantIsolationIntegrationTests {
                 TENANT_B, java.util.Set.of(), java.util.Set.of("person.create")), "B", "B", null, null).block();
 
         StepVerifier.create(insertRawEmployment(ids.next().value(), TENANT_A, personB.id().value(), orgA))
-                .expectError().verify();
+                .expectErrorSatisfies(error -> assertSqlState(error, "23503")).verify();
         StepVerifier.create(insertRawEmployment(ids.next().value(), TENANT_A, personA.id().value(), orgB))
-                .expectError().verify();
+                .expectErrorSatisfies(error -> assertSqlState(error, "23503")).verify();
+    }
+
+    @Test
+    void rawEmploymentWritesEnforceStatusAndEndDate() {
+        var ids = new com.zimesfield.people.shared.identifier.UlidGenerator();
+        String orgId = ids.next().value();
+        databaseClient.sql("INSERT INTO organisation (organisation_id, tenant_id, business_key, legal_name) VALUES (:id, :tenant, 'DATES', 'Dates')")
+                .bind("id", orgId).bind("tenant", TENANT_A).fetch().rowsUpdated().block();
+        var context = new ValidatedTenantContext(new AuthenticatedIdentity(ISSUER, SUBJECT), TENANT_A,
+                java.util.Set.of("HR_MANAGER"), java.util.Set.of("person.create"));
+        var person = personService.create(context, "Employment", "Dates", null, null).block();
+        var start = java.time.LocalDate.of(2020, 1, 1);
+
+        for (String status : java.util.List.of("ACTIVE", "ENDED", "UNKNOWN")) {
+            var end = status.equals("ENDED") ? null : start;
+            StepVerifier.create(insertEmploymentWithDates(ids.next().value(), person.id().value(), orgId, status, start, end))
+                    .expectErrorSatisfies(error -> assertSqlState(error, "23514")).verify();
+        }
+        StepVerifier.create(insertEmploymentWithDates(ids.next().value(), person.id().value(), orgId, "ENDED", start, start.minusDays(1)))
+                .expectErrorSatisfies(error -> assertSqlState(error, "23514")).verify();
+        StepVerifier.create(insertEmploymentWithDates(ids.next().value(), person.id().value(), orgId, "ENDED", start, start))
+                .expectNext(1L).verifyComplete();
+        StepVerifier.create(insertRawEmployment(ids.next().value(), TENANT_A, person.id().value(), orgId))
+                .expectNext(1L).verifyComplete();
+    }
+
+    private Mono<Long> insertEmploymentWithDates(String id, String person, String organisation, String status,
+                                                java.time.LocalDate start, java.time.LocalDate end) {
+        var insert = databaseClient.sql("""
+                        INSERT INTO employment (employment_id, tenant_id, person_id, organisation_id,
+                            start_date, end_date, status, created_by_issuer, created_by_subject)
+                        VALUES (:id, :tenant, :person, :organisation, :start, :end, :status, :issuer, :subject)
+                        """)
+                .bind("id", id).bind("tenant", TENANT_A).bind("person", person).bind("organisation", organisation)
+                .bind("start", start).bind("status", status).bind("issuer", ISSUER).bind("subject", SUBJECT);
+        return (end == null ? insert.bindNull("end", java.time.LocalDate.class) : insert.bind("end", end))
+                .fetch().rowsUpdated();
+    }
+
+    private void assertSqlState(Throwable error, String sqlState) {
+        assertThat(error).hasRootCauseInstanceOf(R2dbcException.class);
+        Throwable cause = error;
+        while (cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        assertThat(((R2dbcException) cause).getSqlState()).isEqualTo(sqlState);
     }
 
     @Test
@@ -771,6 +818,8 @@ class TenantIsolationIntegrationTests {
                 .filter(reactor.core.publisher.Signal::isOnNext).count()).isEqualTo(1);
         assertThat(java.util.stream.Stream.of(outcomes.getT1(), outcomes.getT2())
                 .filter(reactor.core.publisher.Signal::isOnError).count()).isEqualTo(1);
+        assertSqlState(outcomes.getT1().isOnError() ? outcomes.getT1().getThrowable() : outcomes.getT2().getThrowable(),
+                "23505");
         assertThat(databaseClient.sql("SELECT count(*) FROM employment WHERE tenant_id = :tenant AND person_id = :person AND status = 'ACTIVE'")
                 .bind("tenant", TENANT_A).bind("person", person.id().value())
                 .map((row, metadata) -> row.get(0, Long.class)).one().block()).isEqualTo(1L);
@@ -800,6 +849,21 @@ class TenantIsolationIntegrationTests {
             databaseClient.sql("DROP TRIGGER IF EXISTS reject_employment_audit ON employment_audit").fetch().rowsUpdated().block();
             databaseClient.sql("DROP FUNCTION IF EXISTS reject_employment_audit()").fetch().rowsUpdated().block();
         }
+    }
+
+    @Test
+    void failedBusinessTransactionRollsBackPersonAndItsAudit() {
+        var context = new ValidatedTenantContext(new AuthenticatedIdentity(ISSUER, SUBJECT), TENANT_A,
+                java.util.Set.of("HR_MANAGER"), java.util.Set.of("person.create"));
+        var failure = new IllegalStateException("Business transaction failed after the audit insert");
+        StepVerifier.create(transactions.transactional(
+                        personService.create(context, "Rolled", "Back", null, null)
+                                .then(Mono.error(failure))))
+                .expectErrorMatches(error -> error == failure).verify();
+        assertThat(databaseClient.sql("SELECT count(*) FROM person WHERE tenant_id = :tenant")
+                .bind("tenant", TENANT_A).map((row, metadata) -> row.get(0, Long.class)).one().block()).isZero();
+        assertThat(databaseClient.sql("SELECT count(*) FROM person_audit WHERE request_id = :id")
+                .bind("id", context.requestId()).map((row, metadata) -> row.get(0, Long.class)).one().block()).isZero();
     }
 
     private Mono<Long> insertRawEmployment(String id, String tenant, String person, String organisation) {
@@ -889,6 +953,17 @@ class TenantIsolationIntegrationTests {
             assertThat(tablePrivilege(auditTable, "INSERT")).as(auditTable + " insert").isTrue();
             assertThat(tablePrivilege(auditTable, "UPDATE")).as(auditTable + " update").isFalse();
             assertThat(tablePrivilege(auditTable, "DELETE")).as(auditTable + " delete").isFalse();
+        }
+
+        for (String auditTable : java.util.List.of("person_audit", "employment_audit")) {
+            StepVerifier.create(asRuntimeRole(databaseClient.sql("SELECT count(*) FROM " + auditTable)
+                            .map((row, metadata) -> row.get(0, Long.class)).one()))
+                    .expectNext(0L).verifyComplete();
+            StepVerifier.create(asRuntimeRole(databaseClient.sql("UPDATE " + auditTable + " SET request_id = 'tampered'")
+                            .fetch().rowsUpdated()))
+                    .expectErrorSatisfies(error -> assertSqlState(error, "42501")).verify();
+            StepVerifier.create(asRuntimeRole(databaseClient.sql("DELETE FROM " + auditTable).fetch().rowsUpdated()))
+                    .expectErrorSatisfies(error -> assertSqlState(error, "42501")).verify();
         }
 
         Mono<Void> appendAudit = databaseClient.sql("""
@@ -1002,15 +1077,94 @@ class TenantIsolationIntegrationTests {
     }
 
     @Test
-    void openApiDocumentsPeopleContractTenantHeaderAndBearerAuthentication() {
-        authenticatedClient().get().uri("/v3/api-docs")
-                .exchange()
-                .expectStatus().isOk()
+    void openApiDocumentsPhase2RequestResponseAndSecurityContracts() {
+        for (String resource : java.util.List.of("people", "employments")) {
+            String path = "$.paths['/api/v1/tenants/" + resource + "']";
+            authenticatedClient().get().uri("/v3/api-docs")
+                    .exchange()
+                    .expectStatus().isOk()
+                    .expectBody()
+                    .jsonPath(path + ".post.requestBody.content['application/json'].schema").exists()
+                    .jsonPath(path + ".post.responses['201'].content['application/json'].schema").exists()
+                    .jsonPath(path + ".post.responses['400'].content['application/problem+json'].schema").exists()
+                    .jsonPath(path + ".post.parameters[0].name").isEqualTo("X-Tenant-ID")
+                    .jsonPath(path + ".post.parameters[0].required").isEqualTo(true)
+                    .jsonPath(path + ".post.security[0].bearerAuth").isArray()
+                    .jsonPath(path + ".get.security[0].bearerAuth").isArray()
+                    .jsonPath("$.components.securitySchemes.bearerAuth.scheme").isEqualTo("bearer");
+        }
+    }
+
+    @Test
+    void peopleEndpointsRejectMissingMembershipAndMissingPermissionsIndependently() {
+        for (String resource : java.util.List.of("people", "employments")) {
+            String path = "/api/v1/tenants/" + resource;
+            authenticatedClient("no-membership").get().uri(path)
+                    .header("X-Tenant-ID", TENANT_A)
+                    .exchange().expectStatus().isForbidden()
+                    .expectHeader().contentType("application/problem+json")
+                    .expectBody().jsonPath("$.detail")
+                    .isEqualTo("An active membership in the selected tenant is required.");
+            authenticatedClient().get().uri(path)
+                    .header("X-Tenant-ID", TENANT_B)
+                    .exchange().expectStatus().isForbidden()
+                    .expectHeader().contentType("application/problem+json")
+                    .expectBody().jsonPath("$.status").isEqualTo(403);
+        }
+    }
+
+    @Test
+    void personCreateCorrelatesAuditAndListPaginationUsesStableOrdering() {
+        var client = authenticatedClient();
+        var created = client.post().uri("/api/v1/tenants/people")
+                .header("X-Tenant-ID", TENANT_A)
+                .header("X-Request-ID", "untrusted-request-id")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .bodyValue("{\"firstName\":\"Second\",\"lastName\":\"Zulu\"}")
+                .exchange().expectStatus().isCreated()
+                .expectHeader().valueMatches("X-Request-ID", "^[0-7][0-9A-HJKMNP-TV-Z]{25}$")
+                .expectBody().returnResult();
+        String requestId = created.getResponseHeaders().getFirst("X-Request-ID");
+        StepVerifier.create(databaseClient.sql("SELECT count(*) FROM person_audit WHERE tenant_id = :tenant AND request_id = :id")
+                        .bind("tenant", TENANT_A).bind("id", requestId)
+                        .map((row, metadata) -> row.get(0, Long.class)).one())
+                .expectNext(1L).verifyComplete();
+        client.post().uri("/api/v1/tenants/people")
+                .header("X-Tenant-ID", TENANT_A)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .bodyValue("{\"firstName\":\"First\",\"lastName\":\"Alpha\"}")
+                .exchange().expectStatus().isCreated();
+
+        client.get().uri("/api/v1/tenants/people?page=1&size=1")
+                .header("X-Tenant-ID", TENANT_A)
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.length()").isEqualTo(1)
+                .jsonPath("$[0].lastName").isEqualTo("Zulu");
+    }
+
+    @Test
+    void employmentApiReturnsProblemDetailsForInvalidRequestAndPagination() {
+        var client = authenticatedClient();
+        client.post().uri("/api/v1/tenants/employments")
+                .header("X-Tenant-ID", TENANT_A)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"personId":"invalid","organisationId":"%s","startDate":"2020-01-01"}
+                        """.formatted(TENANT_A))
+                .exchange().expectStatus().isBadRequest()
+                .expectHeader().contentType("application/problem+json")
                 .expectBody()
-                .jsonPath("$.paths['/api/v1/tenants/people'].post.requestBody").exists()
-                .jsonPath("$.paths['/api/v1/tenants/people'].post.responses['201']").exists()
-                .jsonPath("$.paths['/api/v1/tenants/people'].post.parameters[0].name").isEqualTo("X-Tenant-ID")
-                .jsonPath("$.components.securitySchemes.bearerAuth").exists();
+                .jsonPath("$.type").isEqualTo("https://zimesfield.com/problems/validation")
+                .jsonPath("$.status").isEqualTo(400)
+                .jsonPath("$.errors[0].field").isEqualTo("personId");
+
+        for (String resource : java.util.List.of("people", "employments")) {
+            client.get().uri("/api/v1/tenants/" + resource + "?size=101")
+                    .header("X-Tenant-ID", TENANT_A)
+                    .exchange().expectStatus().isBadRequest()
+                    .expectHeader().contentType("application/problem+json")
+                    .expectBody().jsonPath("$.status").isEqualTo(400);
+        }
     }
 
     private WebTestClient authenticatedClient() {

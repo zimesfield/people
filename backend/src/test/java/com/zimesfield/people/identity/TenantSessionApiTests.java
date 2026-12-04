@@ -38,8 +38,19 @@ class TenantSessionApiTests {
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$.paths['/api/v1/me/tenants']").exists()
-                .jsonPath("$.paths['/api/v1/session/tenant']").exists();
+                .jsonPath("$.paths['/api/v1/me/tenants'].get.security[0].bearerAuth").isArray()
+                .jsonPath("$.paths['/api/v1/session/tenant'].post.security[0].bearerAuth").isArray();
+    }
+
+    @Test
+    void openApiUsesTheExpectedMediaTypesForPhase2Creates() {
+        var body = client().get().uri("/v3/api-docs").exchange().expectStatus().isOk().expectBody();
+        for (String resource : java.util.List.of("people", "employments")) {
+            String post = "$.paths['/api/v1/tenants/" + resource + "'].post";
+            body.jsonPath(post + ".requestBody.content['application/json'].schema").exists()
+                    .jsonPath(post + ".responses['201'].content['application/json'].schema").exists()
+                    .jsonPath(post + ".responses['400'].content['application/problem+json'].schema").exists();
+        }
     }
 
     @Test

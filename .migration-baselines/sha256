@@ -1,1 +1,5 @@
 9cb14f339b23f669c3847290d66f821a6b7983dc366d62bedcff780d2ab3d16f  backend/src/main/resources/db/changelog/changes/001-tenant-identity-foundation.yaml
+b24f24dd9a07272cf4591f94f2ced5160fd44d9fac88739deca03c9e16a4fa66  backend/src/main/resources/db/changelog/changes/002-foundation-controls.sql
+1ead3b631d3919f65a7a8b12e9d9dfec3773f66f1ebbff1a1cb853ab614755c6  backend/src/main/resources/db/changelog/changes/003-role-administration.sql
+d07c60e845bf86bbf2322e8b491304d4544816ff599a4a7b33dcb2cbb193150b  backend/src/main/resources/db/changelog/changes/004-foundation-constraints.sql
+75305781472e7b5761ba3b497eb240979af075a814dc63611496012513e495bf  backend/src/main/resources/db/changelog/changes/005-people-employment.sql

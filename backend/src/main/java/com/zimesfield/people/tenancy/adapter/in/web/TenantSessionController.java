@@ -7,6 +7,7 @@ import com.zimesfield.people.tenancy.api.TenantSelection;
 import com.zimesfield.people.tenancy.application.TenantMembershipService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -21,6 +22,7 @@ import reactor.core.publisher.Mono;
 @RestController
 @RequestMapping("/api/v1")
 @Tag(name = "Tenant session")
+@SecurityRequirement(name = "bearerAuth")
 public class TenantSessionController {
 
     private final TenantMembershipService memberships;

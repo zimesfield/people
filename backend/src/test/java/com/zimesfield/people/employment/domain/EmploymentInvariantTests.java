@@ -24,6 +24,8 @@ class EmploymentInvariantTests {
     void endedEmploymentRequiresAnEndDateOnOrAfterItsStartDate() {
         assertThatCode(() -> new Employment(ID, ID, ID, ID, START, START, EmploymentStatus.ENDED))
                 .doesNotThrowAnyException();
+        assertThatCode(() -> new Employment(ID, ID, ID, ID, START, START.plusDays(1), EmploymentStatus.ENDED))
+                .doesNotThrowAnyException();
         assertThatThrownBy(() -> new Employment(ID, ID, ID, ID, START, null, EmploymentStatus.ENDED))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new Employment(ID, ID, ID, ID, START, START.minusDays(1), EmploymentStatus.ENDED))
