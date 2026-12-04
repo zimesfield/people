@@ -7,12 +7,14 @@ export function DirectoryTable({
   employment,
   page,
   setPage,
+  serverPage,
 }: {
   rows: readonly DirectoryRow[];
   title: string;
   employment: boolean;
   page: number;
   setPage: (page: number) => void;
+  serverPage?: { hasNext: boolean };
 }) {
   const size = 5;
   const pages = Math.ceil(rows.length / size);
@@ -29,14 +31,23 @@ export function DirectoryTable({
           <thead className="muted bg-[var(--canvas)]">
             <tr>
               <th scope="col" className="px-5 py-3">
-                Name
+                {employment && serverPage ? "Person ID" : "Name"}
               </th>
               <th scope="col" className="px-5 py-3">
-                {employment ? "Organisation" : "Work email"}
+                {employment
+                  ? serverPage
+                    ? "Organisation ID"
+                    : "Organisation"
+                  : "Work email"}
               </th>
               {employment && (
                 <th scope="col" className="px-5 py-3">
                   Start date
+                </th>
+              )}
+              {employment && serverPage && (
+                <th scope="col" className="px-5 py-3">
+                  End date
                 </th>
               )}
               <th scope="col" className="px-5 py-3">
@@ -45,7 +56,10 @@ export function DirectoryTable({
             </tr>
           </thead>
           <tbody>
-            {rows.slice(page * size, (page + 1) * size).map((row) => (
+            {(serverPage
+              ? rows
+              : rows.slice(page * size, (page + 1) * size)
+            ).map((row) => (
               <tr key={row.id} className="border-t border-[var(--border)]">
                 <th scope="row" className="px-5 py-4 font-medium">
                   {row.name}
@@ -60,6 +74,9 @@ export function DirectoryTable({
                       }).format(new Date(row.date + "T12:00:00Z"))}
                   </td>
                 )}
+                {employment && serverPage && (
+                  <td className="px-5 py-4">{row.endDate ?? "—"}</td>
+                )}
                 <td className="px-5 py-4">
                   <span className="rounded-full border border-[var(--border)] px-3 py-1 text-sm">
                     {row.status}
@@ -72,14 +89,15 @@ export function DirectoryTable({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] px-5 py-3">
         <p className="muted" aria-live="polite">
-          Page {page + 1} of {pages}
+          Page {page + 1}
+          {!serverPage && ` of ${pages}`}
         </p>
         <div className="flex gap-2">
           <Button disabled={page === 0} onClick={() => setPage(page - 1)}>
             Previous
           </Button>
           <Button
-            disabled={page + 1 >= pages}
+            disabled={serverPage ? !serverPage.hasNext : page + 1 >= pages}
             onClick={() => setPage(page + 1)}
           >
             Next

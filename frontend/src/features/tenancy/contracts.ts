@@ -9,6 +9,7 @@ export interface DirectoryRow {
   name: string;
   context: string;
   date?: string;
+  endDate?: string;
   status: string;
 }
 export interface DirectorySource {

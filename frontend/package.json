@@ -17,32 +17,39 @@
     "test:unit": "vitest run tests/unit",
     "test:component": "vitest run tests/components",
     "test:e2e:smoke": "playwright test",
-    "verify:production-isolation": "node scripts/verify-production-isolation.mjs"
+    "verify:production-isolation": "node scripts/verify-production-isolation.mjs",
+    "test:integration": "sh tests/integration/redis-container.sh"
   },
   "dependencies": {
+    "graphql": "17.1.0",
+    "graphql-yoga": "6.1.1",
+    "jose": "6.2.19",
+    "lucide-react": "1.87.0",
     "next": "16.5.0",
+    "next-intl": "4.16.3",
+    "openid-client": "6.9.1",
     "react": "19.2.9",
     "react-dom": "19.2.9",
-    "next-intl": "4.16.3",
-    "lucide-react": "1.87.0",
+    "redis": "6.4.0",
+    "server-only": "0.0.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "1.58.2",
+    "@tailwindcss/postcss": "4.1.18",
+    "@testing-library/dom": "10.4.1",
+    "@testing-library/react": "16.3.3",
     "@types/node": "24.12.0",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
-    "typescript": "5.9.3",
-    "tailwindcss": "4.1.18",
-    "@tailwindcss/postcss": "4.1.18",
     "eslint": "9.39.4",
     "eslint-config-next": "16.5.0",
-    "prettier": "3.8.1",
-    "vitest": "4.1.12",
-    "@testing-library/react": "16.3.3",
-    "@testing-library/dom": "10.4.1",
+    "jsdom": "27.4.0",
     "msw": "2.12.7",
-    "@playwright/test": "1.58.2",
-    "jsdom": "27.4.0"
+    "prettier": "3.8.1",
+    "tailwindcss": "4.1.18",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
   },
   "type": "module"
 }

@@ -1,1 +1,4 @@
-export { default } from "@/components/states/unavailable";
+import WorkspaceView from "../workspace-view";
+export default function Page() {
+  return <WorkspaceView view="employment" />;
+}

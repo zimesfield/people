@@ -12,6 +12,14 @@ test("starts production without preview routes or fictional records", async ({
     ).toBeVisible();
     await expect(page.getByText("Ari Copper")).toHaveCount(0);
   }
+  const graph = await request.post(origin + "/api/graphql", {
+    headers: { Origin: origin },
+    data: { id: "Memberships" },
+  });
+  expect(graph.status()).toBe(503);
+  expect(await graph.json()).toMatchObject({
+    errors: [{ extensions: { code: "UNAVAILABLE" } }],
+  });
   await page.goto(origin + "/forbidden");
   await expect(
     page.getByRole("heading", { name: "Access denied" }),

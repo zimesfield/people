@@ -34,6 +34,7 @@ jobs:
       - run: pnpm format:check
       - run: pnpm test:unit
       - run: pnpm test:component
+      - run: pnpm test:integration
       - run: pnpm build
       - run: pnpm verify:production-isolation
       - run: pnpm exec playwright install --with-deps chromium
